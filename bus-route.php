@@ -1,3 +1,23 @@
+<?php
+require_once __DIR__ . '/includes/sanity.php';
+
+$forceRefresh = isset($_GET['refresh']) && $_GET['refresh'] === '1';
+$sanityPayload = sanity_get_bus_routes_payload($forceRefresh);
+$districtsList = $sanityPayload['districts'] ?? sanity_default_districts();
+
+$initialJson = json_encode([
+    'ok'        => (bool) ($sanityPayload['ok'] ?? false),
+    'source'    => $sanityPayload['source'] ?? 'error',
+    'districts' => $districtsList,
+    'data'      => $sanityPayload['data'] ?? [],
+    'routeMeta' => $sanityPayload['routeMeta'] ?? [],
+    'error'     => !empty($sanityPayload['ok']) ? null : 'Bus route data is temporarily unavailable. Please try again shortly.',
+], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE);
+
+if ($initialJson === false) {
+    $initialJson = '{"ok":false,"source":"error","districts":[],"data":{},"routeMeta":{},"error":"Failed to encode route data."}';
+}
+?>
 <!DOCTYPE html>
 <html lang="en">
 
@@ -66,20 +86,9 @@
       <div class="br-select-wrap">
         <select id="districtSelect">
           <option value="">Choose District...</option>
-          <option value="Thiruvananthapuram">Thiruvananthapuram</option>
-          <option value="Kollam">Kollam</option>
-          <option value="Pathanamthitta">Pathanamthitta</option>
-          <option value="Alappuzha">Alappuzha</option>
-          <option value="Kottayam">Kottayam</option>
-          <option value="Idukki">Idukki</option>
-          <option value="Ernakulam">Ernakulam</option>
-          <option value="Thrissur">Thrissur</option>
-          <option value="Palakkad">Palakkad</option>
-          <option value="Malappuram">Malappuram</option>
-          <option value="Kozhikode">Kozhikode</option>
-          <option value="Wayanad">Wayanad</option>
-          <option value="Kannur">Kannur</option>
-          <option value="Kasaragod">Kasaragod</option>
+          <?php foreach ($districtsList as $dist): ?>
+            <option value="<?php echo htmlspecialchars($dist, ENT_QUOTES, 'UTF-8'); ?>"><?php echo htmlspecialchars($dist, ENT_QUOTES, 'UTF-8'); ?></option>
+          <?php endforeach; ?>
         </select>
         <span class="select-arrow">▼</span>
       </div>
@@ -101,7 +110,7 @@
       <div id="view-districts" class="br-view-panel">
         <div class="br-section-header">
           <span class="br-section-title">Kerala Districts</span>
-          <span class="br-section-badge">14 Districts</span>
+          <span class="br-section-badge"><?php echo count($districtsList); ?> Districts</span>
         </div>
         <div class="br-districts-grid" id="districtsGrid"></div>
       </div>
@@ -262,8 +271,11 @@
   </div>
 
   <!-- SCRIPTS -->
-  <script src="js/main.js?v=1.0.4" defer></script>
-  <script src="js/bus-route.js?v=1.0.4" defer></script>
+  <script>
+    window.SANITY_BUS_DATA = <?php echo $initialJson; ?>;
+  </script>
+  <script src="js/main.js?v=1.0.5" defer></script>
+  <script src="js/bus-route.js?v=1.0.5" defer></script>
 
 </body>
 
