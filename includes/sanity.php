@@ -204,9 +204,71 @@ if (!function_exists('sanity_transform_bus_routes')) {
                 $data[$district][$routeName] = [];
             }
 
+            $buses = is_array($doc['buses'] ?? null) ? $doc['buses'] : [];
             $schedules = is_array($doc['schedules'] ?? null) ? $doc['schedules'] : [];
 
-            if (count($schedules) > 0) {
+            if (count($buses) > 0) {
+                foreach ($buses as $busDoc) {
+                    if (!is_array($busDoc)) {
+                        continue;
+                    }
+                    $busName = trim((string) ($busDoc['busName'] ?? $doc['busOperator'] ?? $routeName));
+                    $busNumber = trim((string) ($busDoc['busNumber'] ?? $doc['routeNumber'] ?? '—'));
+                    $operatingDays = is_array($busDoc['operatingDays'] ?? null)
+                        ? array_values(array_filter(array_map('strval', $busDoc['operatingDays'])))
+                        : [];
+
+                    $busStopsList = [];
+                    if (!empty($busDoc['stops']) && is_array($busDoc['stops'])) {
+                        foreach ($busDoc['stops'] as $bIdx => $bStop) {
+                            if (!is_array($bStop)) {
+                                continue;
+                            }
+                            $bStopName = trim((string) ($bStop['stopName'] ?? ''));
+                            if ($bStopName === '') {
+                                continue;
+                            }
+                            $busStopsList[] = [
+                                'stopName'      => $bStopName,
+                                'stopOrder'     => isset($bStop['stopOrder']) ? (int) $bStop['stopOrder'] : ($bIdx + 1),
+                                'arrivalTime'   => trim((string) ($bStop['arrivalTime'] ?? '')),
+                                'departureTime' => trim((string) ($bStop['departureTime'] ?? '')),
+                                'description'   => trim((string) ($bStop['description'] ?? '')),
+                            ];
+                        }
+                        usort($busStopsList, static fn(array $a, array $b): int => $a['stopOrder'] <=> $b['stopOrder']);
+                    }
+
+                    $effectiveStops = count($busStopsList) > 0 ? $busStopsList : $stopsList;
+                    $effectiveStopsCsv = count($busStopsList) > 0
+                        ? implode(',', array_map(static fn(array $s): string => $s['stopName'], $busStopsList))
+                        : $stopsCsv;
+
+                    $slVal = isset($busDoc['sl']) && is_numeric($busDoc['sl']) ? (int) $busDoc['sl'] : $slCounter++;
+
+                    $data[$district][$routeName][] = [
+                        'sl'            => $slVal,
+                        'name'          => $busName !== '' ? $busName : $routeName,
+                        'reg'           => $busNumber !== '' ? $busNumber : '—',
+                        'route'         => $effectiveStopsCsv,
+                        'stops'         => $effectiveStops,
+                        'departureTime' => trim((string) ($busDoc['departureTime'] ?? '')),
+                        'arrivalTime'   => trim((string) ($busDoc['arrivalTime'] ?? '')),
+                        'operatingDays' => $operatingDays,
+                        'busType'       => trim((string) ($busDoc['busType'] ?? $doc['busType'] ?? '')),
+                        'fare'          => trim((string) ($busDoc['fare'] ?? $doc['fare'] ?? '')),
+                        'status'        => 'active',
+                        'routeNumber'   => $routeMeta[$metaKey]['routeNumber'],
+                        'startingPoint' => $routeMeta[$metaKey]['startingPoint'],
+                        'destination'   => $routeMeta[$metaKey]['destination'],
+                        'busOperator'   => $routeMeta[$metaKey]['busOperator'],
+                        'description'   => $routeMeta[$metaKey]['description'],
+                        'imageUrl'      => $routeMeta[$metaKey]['imageUrl'],
+                        'imageAlt'      => $routeMeta[$metaKey]['imageAlt'],
+                        'mapLink'       => $routeMeta[$metaKey]['mapLink'],
+                    ];
+                }
+            } elseif (count($schedules) > 0) {
                 foreach ($schedules as $sched) {
                     if (!is_array($sched)) {
                         continue;
@@ -324,6 +386,12 @@ if (!function_exists('sanity_get_bus_routes_payload')) {
             . '  },'
             . '  "schedules": schedules[coalesce(status, "active") != "inactive"] {'
             . '    busName, busNumber, departureTime, arrivalTime, operatingDays, busType, fare, status'
+            . '  },'
+            . '  "buses": *[_type == "bus" && route._ref == ^._id && coalesce(isActive, true) == true] | order(coalesce(sl, 9999) asc, busName asc) {'
+            . '    _id, sl, busName, busNumber, departureTime, arrivalTime, operatingDays, busType, fare,'
+            . '    "stops": stops[] | order(stopOrder asc) {'
+            . '      stopName, stopOrder, arrivalTime, departureTime, description'
+            . '    }'
             . '  }'
             . '}'
             . '}';
