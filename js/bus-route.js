@@ -245,19 +245,12 @@ function showRoutesInternal(district) {
 }
 
 function routeCardHTML(district, r, busesLength, ops) {
-    const meta = ROUTE_META[`${district}::${r}`] || {};
-    const routeCode = meta.routeNumber ? `<span class="sl-badge">${escapeHTML(meta.routeNumber)}</span>` : '';
-    const pathText = (meta.startingPoint && meta.destination)
-        ? `<div class="br-route-path">${escapeHTML(meta.startingPoint)} → ${escapeHTML(meta.destination)}</div>`
-        : '';
-
     const jsDist = escapeJSArg(district);
     const jsRoute = escapeJSArg(r);
 
     return `<div class="route-card" onclick="showBuses('${jsDist}','${jsRoute}')">
       <div class="route-card-content">
-        <h3>${routeCode}${escapeHTML(r)}</h3>
-        ${pathText}
+        <h3>${escapeHTML(r)}</h3>
         <div class="district-meta">
           <div class="district-meta-item"><span class="meta-label">Buses</span><span class="meta-value">${busesLength}</span></div>
           <div class="district-meta-item"><span class="meta-label">Operators</span><span class="meta-value">${ops}</span></div>
@@ -315,17 +308,9 @@ function renderBuses(district, route) {
 }
 
 function busCardHTML(b, district, route) {
-    const stops = Array.isArray(b.stops) && b.stops.length
-        ? b.stops.map(s => s.stopName).filter(Boolean)
-        : (b.route ? b.route.split(',').map(s => s.trim()).filter(Boolean) : []);
-
+    const stops = b.route ? b.route.split(',').map(s => s.trim()).filter(Boolean) : [];
     const stopsHTML = stops.length
         ? `<div class="route-stops">${stops.slice(0, 4).map(s => `<span class="stop-tag">${escapeHTML(s)}</span>`).join('')}${stops.length > 4 ? `<span class="stop-tag">+${stops.length - 4} more</span>` : ''}</div>`
-        : '';
-
-    const timingParts = [b.departureTime, b.arrivalTime].filter(Boolean);
-    const timingLine = timingParts.length || b.busType
-        ? `<div class="br-bus-timing">${timingParts.length ? `<span>${escapeHTML(timingParts.join(' → '))}</span>` : ''}${b.busType ? `<span class="stop-tag">${escapeHTML(b.busType)}</span>` : ''}</div>`
         : '';
 
     const d = district || b.district;
@@ -337,7 +322,6 @@ function busCardHTML(b, district, route) {
     <div class="bus-card-content">
       <div class="bus-card-name"><span class="sl-badge">#${b.sl}</span>${escapeHTML(b.name)}</div>
       <div class="bus-card-reg">${iconReg}&nbsp;${escapeHTML(b.reg)}</div>
-      ${timingLine}
       ${stopsHTML}
     </div>
     <button class="br-card-action-btn" onclick="showBusDetail('${jsDist}','${jsRoute}',${b.sl}); event.stopPropagation();">
@@ -366,80 +350,14 @@ function showBusDetailInternal(district, route, sl) {
         return;
     }
 
-    const meta = ROUTE_META[`${district}::${route}`] || {};
     document.getElementById('bc-district3').textContent = district;
     document.getElementById('bc-route2').textContent = route;
     document.getElementById('bc-bus-name').textContent = `${bus.name} – ${bus.reg}`;
 
-    const structuredStops = Array.isArray(bus.stops) && bus.stops.length
-        ? bus.stops
-        : (Array.isArray(meta.stops) ? meta.stops : []);
-
-    let stopsHTML = '';
-    if (structuredStops.length > 0) {
-        stopsHTML = `<div class="br-stops-timeline">${structuredStops.map(s => {
-            const times = [
-                s.arrivalTime ? `Arr: ${escapeHTML(s.arrivalTime)}` : '',
-                s.departureTime ? `Dep: ${escapeHTML(s.departureTime)}` : ''
-            ].filter(Boolean).join(' · ');
-            return `<div class="br-stop-item">
-              <span class="stop-tag-full">${s.stopOrder ? `#${s.stopOrder} ` : ''}${escapeHTML(s.stopName)}</span>
-              ${times ? `<span class="br-stop-time">${times}</span>` : ''}
-              ${s.description ? `<span class="br-stop-desc">${escapeHTML(s.description)}</span>` : ''}
-            </div>`;
-        }).join('')}</div>`;
-    } else {
-        const stops = bus.route ? bus.route.split(',').map(s => s.trim()).filter(Boolean) : [];
-        stopsHTML = stops.length
-            ? `<div class="route-stops-full">${stops.map(s => `<span class="stop-tag-full">${escapeHTML(s)}</span>`).join('')}</div>`
-            : '<span style="color:var(--text-faint);font-size:13px">Route info not available</span>';
-    }
-
-    const infoItems = [
-        { label: 'Route Number', value: bus.routeNumber || meta.routeNumber },
-        { label: 'Starting Point', value: bus.startingPoint || meta.startingPoint },
-        { label: 'Destination', value: bus.destination || meta.destination },
-        { label: 'Operator', value: bus.busOperator || meta.busOperator },
-        { label: 'Bus Type', value: bus.busType || meta.busType },
-        { label: 'Fare', value: bus.fare || meta.fare },
-        { label: 'Departure', value: bus.departureTime },
-        { label: 'Arrival', value: bus.arrivalTime },
-        { label: 'Operating Days', value: Array.isArray(bus.operatingDays) && bus.operatingDays.length ? bus.operatingDays.join(', ') : '' },
-    ].filter(item => item.value);
-
-    const infoGridHTML = infoItems.length
-        ? `<div class="detail-section">
-             <div class="detail-section-label">Route &amp; Schedule Details</div>
-             <div class="br-detail-info-grid">
-               ${infoItems.map(item => `<div class="br-detail-info-item"><span class="meta-label">${escapeHTML(item.label)}</span><span class="br-detail-info-val">${escapeHTML(item.value)}</span></div>`).join('')}
-             </div>
-           </div>`
-        : '';
-
-    const description = bus.description || meta.description;
-    const descHTML = description
-        ? `<div class="detail-section">
-             <div class="detail-section-label">Route Description</div>
-             <p class="br-detail-desc">${escapeHTML(description)}</p>
-           </div>`
-        : '';
-
-    const safeImgUrl = sanitizeUrl(bus.imageUrl || meta.imageUrl);
-    const imgHTML = safeImgUrl
-        ? `<div class="detail-section">
-             <div class="detail-section-label">Route Image</div>
-             <img class="br-detail-image" src="${escapeHTML(safeImgUrl)}" alt="${escapeHTML(bus.imageAlt || meta.imageAlt || route)}">
-           </div>`
-        : '';
-
-    const safeMapUrl = sanitizeUrl(bus.mapLink || meta.mapLink);
-    const mapHTML = safeMapUrl
-        ? `<div class="detail-section">
-             <a href="${escapeHTML(safeMapUrl)}" target="_blank" rel="noopener noreferrer" class="br-back-btn br-map-link">
-               View Route on Google Maps &rarr;
-             </a>
-           </div>`
-        : '';
+    const stops = bus.route ? bus.route.split(',').map(s => s.trim()).filter(Boolean) : [];
+    const stopsHTML = stops.length
+        ? stops.map(s => `<span class="stop-tag-full">${escapeHTML(s)}</span>`).join('')
+        : '<span style="color:var(--text-faint);font-size:13px">Route info not available</span>';
 
     const jsDist = escapeJSArg(district);
     const jsRoute = escapeJSArg(route);
@@ -454,14 +372,10 @@ function showBusDetailInternal(district, route, sl) {
         <div class="bus-detail-meta">Route #${bus.sl} &nbsp;·&nbsp; ${escapeHTML(route)} &nbsp;·&nbsp; ${escapeHTML(district)}</div>
       </div>
     </div>
-    ${infoGridHTML}
-    ${descHTML}
-    ${imgHTML}
     <div class="detail-section">
       <div class="detail-section-label">Stops on this route</div>
-      ${stopsHTML}
+      <div class="route-stops-full">${stopsHTML}</div>
     </div>
-    ${mapHTML}
     <div class="detail-section" style="margin-top: 24px; border-top: 1px solid var(--border); padding-top: 24px;">
       <button class="btn-primary" onclick="openBusEnquiry(event, '${jsDist}', '${jsRoute}', '${jsName}', '${jsReg}')" style="padding: 12px 24px; width: 100%; justify-content: center; font-size: 14px;">
         Enquire About This Bus
